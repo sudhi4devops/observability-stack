@@ -1,0 +1,64 @@
+name: validate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  prometheus:
+    name: promtool — config, rules & alert unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check config and rules
+        run: |
+          docker run --rm -v "$PWD/prometheus:/etc/prometheus:ro" --entrypoint promtool \
+            prom/prometheus:v2.55.1 check config /etc/prometheus/prometheus.yml
+      - name: Unit-test alerting rules
+        run: |
+          docker run --rm -v "$PWD/prometheus:/etc/prometheus:ro" -w /etc/prometheus/tests --entrypoint promtool \
+            prom/prometheus:v2.55.1 test rules node-alerts.test.yml service-alerts.test.yml
+
+  alertmanager:
+    name: amtool — routing config
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Render with example values
+        run: |
+          cp .env.example .env
+          ./alertmanager/render.sh
+      - name: Check config
+        run: |
+          docker run --rm -v "$PWD/alertmanager:/etc/alertmanager:ro" --entrypoint amtool \
+            prom/alertmanager:v0.27.0 check-config /etc/alertmanager/alertmanager.rendered.yml
+      - name: Test routing (critical alerts reach on-call)
+        run: |
+          out=$(docker run --rm -v "$PWD/alertmanager:/etc/alertmanager:ro" --entrypoint amtool \
+            prom/alertmanager:v0.27.0 config routes test \
+            --config.file=/etc/alertmanager/alertmanager.rendered.yml severity=critical alertname=HostDown)
+          echo "$out"
+          echo "$out" | grep -q email-oncall
+
+  compose-and-dashboards:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: docker compose config
+        run: |
+          cp .env.example .env
+          docker compose config -q
+      - name: Dashboards are valid JSON with unique UIDs
+        run: |
+          for f in grafana/dashboards/*.json; do jq -e '.uid and .title and (.panels | length > 0)' "$f" > /dev/null; done
+          test "$(jq -r .uid grafana/dashboards/*.json | sort | uniq -d | wc -l)" -eq 0
+      - name: yamllint
+        run: |
+          pip install yamllint
+          yamllint -d '{extends: relaxed, rules: {line-length: {max: 160}}}' .
+      - name: Every runbook_url points to an existing runbook
+        run: |
+          for name in $(grep -ho 'runbooks/[A-Za-z0-9]*\.md' prometheus/rules/*.yml | sort -u); do
+            test -f "$name" || { echo "missing $name"; exit 1; }
+          done

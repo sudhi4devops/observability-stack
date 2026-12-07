@@ -1,0 +1,9 @@
+{{ define "email.platform.text" }}
+{{ range .Alerts }}
+[{{ .Status | toUpper }}] {{ .Labels.alertname }} ({{ .Labels.severity }})
+Instance: {{ .Labels.instance }}
+{{ .Annotations.summary }}
+{{ .Annotations.description }}
+Runbook: {{ .Annotations.runbook_url }}
+{{ end }}
+{{ end }}

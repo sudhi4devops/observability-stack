@@ -1,0 +1,42 @@
+rule_files:
+  - ../rules/recording.yml
+  - ../rules/service-alerts.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: High error rate fires when >5% of requests fail
+    interval: 1m
+    input_series:
+      - series: 'http_requests_total{job="orders-api", status="200"}'
+        values: "0+600x20"
+      - series: 'http_requests_total{job="orders-api", status="500"}'
+        values: "0+60x20"
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: HighErrorRate
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: orders-api
+            exp_annotations:
+              summary: "orders-api is returning more than 5% errors"
+              description: "Error ratio is 9.091% over the last 5 minutes."
+              runbook_url: https://github.com/sudhi4devops/observability-stack/blob/main/runbooks/HighErrorRate.md
+
+  - name: Endpoint down after 3 minutes
+    interval: 1m
+    input_series:
+      - series: 'probe_success{job="blackbox-http", instance="https://example.com"}'
+        values: "0x6"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: EndpointDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: blackbox-http
+              instance: https://example.com
+            exp_annotations:
+              summary: "https://example.com is not reachable"
+              runbook_url: https://github.com/sudhi4devops/observability-stack/blob/main/runbooks/EndpointDown.md

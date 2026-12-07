@@ -1,0 +1,56 @@
+rule_files:
+  - ../rules/recording.yml
+  - ../rules/node-alerts.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: HostDown fires after 2 minutes
+    interval: 1m
+    input_series:
+      - series: 'up{job="node", instance="web01:9100"}'
+        values: "1 0 0 0 0"
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: HostDown
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: HostDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: node
+              instance: web01:9100
+            exp_annotations:
+              summary: "Host web01:9100 is down"
+              description: "node_exporter on web01:9100 has not answered for 2 minutes."
+              runbook_url: https://github.com/sudhi4devops/observability-stack/blob/main/runbooks/HostDown.md
+
+  - name: Disk almost full is critical
+    interval: 1m
+    input_series:
+      - series: 'node_filesystem_avail_bytes{instance="db01:9100", mountpoint="/var", fstype="xfs"}'
+        values: "4x10"
+      - series: 'node_filesystem_size_bytes{instance="db01:9100", mountpoint="/var", fstype="xfs"}'
+        values: "100x10"
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: HostDiskAlmostFull
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              instance: db01:9100
+              mountpoint: /var
+              fstype: xfs
+            exp_annotations:
+              summary: "/var on db01:9100 has less than 5% free"
+
+  - name: Busy-but-healthy CPU does not alert
+    interval: 1m
+    input_series:
+      - series: 'node_cpu_seconds_total{instance="app01:9100", cpu="0", mode="idle"}'
+        values: "0+30x30"
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: HostHighCpu
+        exp_alerts: []

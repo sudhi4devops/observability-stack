@@ -1,0 +1,7 @@
+# File-based service discovery: generate this from your CMDB/Satellite inventory.
+- targets:
+    - rhel-app01.example.com:9100
+    - rhel-app02.example.com:9100
+  labels:
+    env: prod
+    role: app
