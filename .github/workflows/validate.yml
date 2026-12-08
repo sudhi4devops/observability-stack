@@ -10,7 +10,7 @@ jobs:
     name: promtool — config, rules & alert unit tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Check config and rules
         run: |
           docker run --rm -v "$PWD/prometheus:/etc/prometheus:ro" --entrypoint promtool \
@@ -24,7 +24,7 @@ jobs:
     name: amtool — routing config
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Render with example values
         run: |
           cp .env.example .env
@@ -44,7 +44,7 @@ jobs:
   compose-and-dashboards:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: docker compose config
         run: |
           cp .env.example .env
