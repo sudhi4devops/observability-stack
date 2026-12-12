@@ -54,3 +54,46 @@ tests:
       - eval_time: 30m
         alertname: HostHighCpu
         exp_alerts: []
+
+  - name: Clock skew fires after 10 minutes, in either direction
+    interval: 1m
+    input_series:
+      - series: 'node_timex_offset_seconds{job="node", instance="app01:9100"}'
+        values: "0.12x20"
+      - series: 'node_timex_offset_seconds{job="node", instance="db01:9100"}'
+        values: "-0.08x20"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: HostClockSkew
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: HostClockSkew
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: node
+              instance: app01:9100
+            exp_annotations:
+              summary: "Clock on app01:9100 is out of sync"
+              description: "System clock is 0.120s away from its NTP source for 10 minutes (limit 0.050s)."
+              runbook_url: https://github.com/sudhi4devops/observability-stack/blob/main/runbooks/HostClockSkew.md
+          - exp_labels:
+              severity: warning
+              job: node
+              instance: db01:9100
+            exp_annotations:
+              summary: "Clock on db01:9100 is out of sync"
+              description: "System clock is 0.080s away from its NTP source for 10 minutes (limit 0.050s)."
+              runbook_url: https://github.com/sudhi4devops/observability-stack/blob/main/runbooks/HostClockSkew.md
+
+  - name: Small offsets and short blips do not alert on clock skew
+    interval: 1m
+    input_series:
+      - series: 'node_timex_offset_seconds{job="node", instance="web01:9100"}'
+        values: "0.02x20"
+      - series: 'node_timex_offset_seconds{job="node", instance="web02:9100"}'
+        values: "0.2x5 0.001x15"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: HostClockSkew
+        exp_alerts: []
