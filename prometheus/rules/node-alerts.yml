@@ -50,6 +50,16 @@ groups:
         annotations:
           summary: "{{ $labels.mountpoint }} on {{ $labels.instance }} has less than 5% free"
 
+      - alert: HostClockSkew
+        expr: abs(node_timex_offset_seconds) > 0.05
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Clock on {{ $labels.instance }} is out of sync"
+          description: "System clock is {{ $value | printf \"%.3f\" }}s away from its NTP source for 10 minutes (limit 0.050s)."
+          runbook_url: https://github.com/sudhi4devops/observability-stack/blob/main/runbooks/HostClockSkew.md
+
       - alert: HostRebootRequired
         expr: node_reboot_required > 0
         for: 24h

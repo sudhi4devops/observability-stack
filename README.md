@@ -76,6 +76,7 @@ promtool test rules node-alerts.test.yml service-alerts.test.yml
 | HostHighCpu / HostHighMemory | warning | > 90% for 15m / 10m |
 | HostDiskWillFillIn24h | warning | linear prediction < 0 within 24h and < 20% free |
 | HostDiskAlmostFull | critical | < 5% free |
+| HostClockSkew | warning | clock more than 50 ms from NTP for 10m |
 | HostRebootRequired | info | reboot pending for 24h after patching |
 | EndpointDown | critical | HTTP probe failing 3m |
 | SslCertificateExpiresSoon | warning | certificate expires in < 14 days |
