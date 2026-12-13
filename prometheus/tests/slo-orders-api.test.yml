@@ -1,0 +1,112 @@
+rule_files:
+  - ../rules/slo-orders-api.yml
+
+evaluation_interval: 1m
+
+# Traffic in every test: 1000 requests per minute to orders-api.
+tests:
+  - name: Fast burn pages when 10% of requests fail (above 7.2%)
+    interval: 1m
+    input_series:
+      - series: 'http_requests_total{job="orders-api", status="200"}'
+        values: "0+900x60"
+      - series: 'http_requests_total{job="orders-api", status="500"}'
+        values: "0+100x60"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: OrdersApiErrorBudgetFastBurn
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: orders-api
+              slo: orders-api-availability
+            exp_annotations:
+              summary: "orders-api is burning its 99.5% availability error budget 14x too fast"
+              description: "10% of requests failed over the last hour. At this rate the 30-day error budget is gone in about 2 days."
+              runbook_url: https://github.com/sudhi4devops/observability-stack/blob/main/runbooks/OrdersApiErrorBudgetBurn.md
+      # Slow burn conditions are also true, but its 15m "for" has not elapsed yet.
+      - eval_time: 10m
+        alertname: OrdersApiErrorBudgetSlowBurn
+        exp_alerts: []
+
+  - name: Fast burn clears quickly once errors stop (short 5m window)
+    interval: 1m
+    input_series:
+      # 15 minutes of total outage, then fully healthy.
+      - series: 'http_requests_total{job="orders-api", status="200"}'
+        values: "0x15 0+1000x45"
+      - series: 'http_requests_total{job="orders-api", status="500"}'
+        values: "0+1000x15 15000x45"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: OrdersApiErrorBudgetFastBurn
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: orders-api
+              slo: orders-api-availability
+            exp_annotations:
+              summary: "orders-api is burning its 99.5% availability error budget 14x too fast"
+              description: "100% of requests failed over the last hour. At this rate the 30-day error budget is gone in about 2 days."
+              runbook_url: https://github.com/sudhi4devops/observability-stack/blob/main/runbooks/OrdersApiErrorBudgetBurn.md
+      # 1h ratio is still far above 7.2%, but the 5m window is clean, so the page resolves.
+      - eval_time: 30m
+        alertname: OrdersApiErrorBudgetFastBurn
+        exp_alerts: []
+
+  - name: Slow burn opens a ticket when 4% of requests fail for hours (between 3% and 7.2%)
+    interval: 1m
+    input_series:
+      - series: 'http_requests_total{job="orders-api", status="200"}'
+        values: "0+960x420"
+      - series: 'http_requests_total{job="orders-api", status="500"}'
+        values: "0+40x420"
+    alert_rule_test:
+      - eval_time: 6h
+        alertname: OrdersApiErrorBudgetSlowBurn
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: orders-api
+              slo: orders-api-availability
+            exp_annotations:
+              summary: "orders-api is burning its 99.5% availability error budget 6x too fast"
+              description: "4% of requests failed over the last 6 hours. At this rate the 30-day error budget is gone in 5 days."
+              runbook_url: https://github.com/sudhi4devops/observability-stack/blob/main/runbooks/OrdersApiErrorBudgetBurn.md
+      - eval_time: 6h
+        alertname: OrdersApiErrorBudgetFastBurn
+        exp_alerts: []
+
+  - name: Errors within budget (0.3%) never alert
+    interval: 1m
+    input_series:
+      - series: 'http_requests_total{job="orders-api", status="200"}'
+        values: "0+997x420"
+      - series: 'http_requests_total{job="orders-api", status="500"}'
+        values: "0+3x420"
+    alert_rule_test:
+      - eval_time: 6h
+        alertname: OrdersApiErrorBudgetFastBurn
+        exp_alerts: []
+      - eval_time: 6h
+        alertname: OrdersApiErrorBudgetSlowBurn
+        exp_alerts: []
+
+  - name: Recording rules compute the error ratio per window
+    interval: 1m
+    input_series:
+      - series: 'http_requests_total{job="orders-api", status="200"}'
+        values: "0+900x420"
+      - series: 'http_requests_total{job="orders-api", status="500"}'
+        values: "0+100x420"
+    promql_expr_test:
+      - expr: round(job:slo_errors_per_request:ratio_rate5m, 0.0001)
+        eval_time: 6h
+        exp_samples:
+          - labels: '{job="orders-api", slo="orders-api-availability"}'
+            value: 0.1
+      - expr: round(job:slo_errors_per_request:ratio_rate6h, 0.0001)
+        eval_time: 6h
+        exp_samples:
+          - labels: '{job="orders-api", slo="orders-api-availability"}'
+            value: 0.1

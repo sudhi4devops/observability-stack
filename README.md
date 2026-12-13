@@ -39,6 +39,7 @@ flowchart LR
 | **Recording rules** so dashboards and alerts share one definition of "CPU %" or "error ratio" | `prometheus/rules/recording.yml` |
 | **Predictive alerting**: `predict_linear` warns 24h before a disk fills | `HostDiskWillFillIn24h` |
 | **SLO-style app alerting** on RED metrics (rate, errors, duration) | `HighErrorRate`, `orders-api-red.json` |
+| **Multi-window, multi-burn-rate SLO alerts** (Google SRE Workbook): 99.5% availability, fast burn pages, slow burn tickets | `prometheus/rules/slo-orders-api.yml` |
 | Synthetic monitoring and **TLS expiry** checks | blackbox exporter, `SslCertificateExpiresSoon` |
 | **Alert fatigue control**: grouping, severity routing, inhibition (HostDown silences its symptoms) | `alertmanager/alertmanager.yml` |
 | **Runbook for every paging alert**, linked from the alert itself | `runbooks/` |
@@ -65,7 +66,7 @@ docker compose up -d
 
 ```bash
 cd prometheus/tests
-promtool test rules node-alerts.test.yml service-alerts.test.yml
+promtool test rules node-alerts.test.yml service-alerts.test.yml slo-orders-api.test.yml
 ```
 
 ## Alerts
@@ -78,6 +79,8 @@ promtool test rules node-alerts.test.yml service-alerts.test.yml
 | HostDiskAlmostFull | critical | < 5% free |
 | HostRebootRequired | info | reboot pending for 24h after patching |
 | EndpointDown | critical | HTTP probe failing 3m |
+| OrdersApiErrorBudgetFastBurn | critical | > 7.2% errors (14.4x budget burn) over 1h **and** 5m |
+| OrdersApiErrorBudgetSlowBurn | warning | > 3% errors (6x budget burn) over 6h **and** 30m |
 | SslCertificateExpiresSoon | warning | certificate expires in < 14 days |
 | HighErrorRate | critical | > 5% HTTP 5xx over 5m |
 | ContainerRestarting | warning | > 3 restarts in 15m |

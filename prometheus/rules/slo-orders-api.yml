@@ -1,0 +1,72 @@
+# orders-api availability SLO: 99.5% of requests succeed (non-5xx) over a rolling 30 days.
+# Error budget = 0.5% of requests. Alerts follow the multi-window, multi-burn-rate pattern
+# from the Google SRE Workbook ("Alerting on SLOs"): each alert needs a high burn rate over a
+# long window (real impact) AND over a short window (still happening, so it resets fast).
+#
+#   Fast burn 14.4x: 2% of the 30-day budget gone in 1h  -> page   (1h and 5m windows)
+#   Slow burn  6x:   5% of the 30-day budget gone in 6h  -> ticket (6h and 30m windows)
+
+groups:
+  - name: slo-orders-api-recording
+    rules:
+      - record: job:slo_errors_per_request:ratio_rate5m
+        labels:
+          slo: orders-api-availability
+        expr: |
+          sum by (job) (rate(http_requests_total{job="orders-api", status=~"5.."}[5m]))
+          /
+          sum by (job) (rate(http_requests_total{job="orders-api"}[5m]))
+
+      - record: job:slo_errors_per_request:ratio_rate30m
+        labels:
+          slo: orders-api-availability
+        expr: |
+          sum by (job) (rate(http_requests_total{job="orders-api", status=~"5.."}[30m]))
+          /
+          sum by (job) (rate(http_requests_total{job="orders-api"}[30m]))
+
+      - record: job:slo_errors_per_request:ratio_rate1h
+        labels:
+          slo: orders-api-availability
+        expr: |
+          sum by (job) (rate(http_requests_total{job="orders-api", status=~"5.."}[1h]))
+          /
+          sum by (job) (rate(http_requests_total{job="orders-api"}[1h]))
+
+      - record: job:slo_errors_per_request:ratio_rate6h
+        labels:
+          slo: orders-api-availability
+        expr: |
+          sum by (job) (rate(http_requests_total{job="orders-api", status=~"5.."}[6h]))
+          /
+          sum by (job) (rate(http_requests_total{job="orders-api"}[6h]))
+
+  - name: slo-orders-api-alerts
+    rules:
+      # 14.4 x 0.005 = 0.072 -> more than 7.2% of requests failing
+      - alert: OrdersApiErrorBudgetFastBurn
+        expr: |
+          job:slo_errors_per_request:ratio_rate1h{slo="orders-api-availability"} > (14.4 * 0.005)
+          and
+          job:slo_errors_per_request:ratio_rate5m{slo="orders-api-availability"} > (14.4 * 0.005)
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "orders-api is burning its 99.5% availability error budget 14x too fast"
+          description: "{{ $value | humanizePercentage }} of requests failed over the last hour. At this rate the 30-day error budget is gone in about 2 days."
+          runbook_url: https://github.com/sudhi4devops/observability-stack/blob/main/runbooks/OrdersApiErrorBudgetBurn.md
+
+      # 6 x 0.005 = 0.03 -> more than 3% of requests failing
+      - alert: OrdersApiErrorBudgetSlowBurn
+        expr: |
+          job:slo_errors_per_request:ratio_rate6h{slo="orders-api-availability"} > (6 * 0.005)
+          and
+          job:slo_errors_per_request:ratio_rate30m{slo="orders-api-availability"} > (6 * 0.005)
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "orders-api is burning its 99.5% availability error budget 6x too fast"
+          description: "{{ $value | humanizePercentage }} of requests failed over the last 6 hours. At this rate the 30-day error budget is gone in 5 days."
+          runbook_url: https://github.com/sudhi4devops/observability-stack/blob/main/runbooks/OrdersApiErrorBudgetBurn.md
