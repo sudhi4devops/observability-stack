@@ -18,7 +18,7 @@ jobs:
       - name: Unit-test alerting rules
         run: |
           docker run --rm -v "$PWD/prometheus:/etc/prometheus:ro" -w /etc/prometheus/tests --entrypoint promtool \
-            prom/prometheus:v2.55.1 test rules node-alerts.test.yml service-alerts.test.yml
+            prom/prometheus:v2.55.1 test rules node-alerts.test.yml service-alerts.test.yml slo-orders-api.test.yml
 
   alertmanager:
     name: amtool — routing config
